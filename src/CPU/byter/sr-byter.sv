@@ -33,11 +33,11 @@
 // 12: SLTE   - W = R0 <= R1 ? '0 : '1; (set to zero if less than or equal to)  
 //
 // Value Type
-// [ Type | Instruction | Read Reg |  Value  ] // For branching
-// [  1   |   2 bits    |  3 bits  | 10 bits ]
+// [ Type | Instruction |  Value | Read Reg | Value  ] // For branching
+// [  1   |   2 bits    | 4 bits |  3 bits  | 6 bits ]
 //
-// [ Type | Instruction | W/R Reg | Sub-op |  Value  ] // For MASK
-// [  1   |   2 bits    |  3 bits | 2 bits |  8 bits ]
+// [ Type | Instruction | Sub-op |  Value | W/R Reg | Value  ] // For MASK
+// [  1   |   2 bits    | 2 bits | 2 bits |  3 bits | 6 bits ]
 //
 // Instructions:
 // 0: BRZ   - Branch if zero. Sets PC to value if register equals zero
@@ -76,11 +76,8 @@ module SR_Byter (
 	//Control signals
 	logic [9:0] jump_addr;
   logic [5:0] alu_op;
-	logic [2:0] r0_addr;
-	logic [2:0] r1_addr;
-	logic [2:0] w_addr;
-	logic [1:0] w_src;
-	logic [1:0] sub_op;
+	logic [2:0] r0_addr, r1_addr, w_addr;
+	logic [1:0] w_src, sub_op;
 	logic 		  branch_en, branch, wren, brc_cond_inv;
 	
 	ProgramCounter pc0 (
@@ -89,17 +86,20 @@ module SR_Byter (
 		.branch_en(branch_en),	
 		.clk(clk),	
 		.reset(reset),
+    .hold(hold),
 		.line_addr(line_addr)
 	);
 	
 	always_comb
-	begin : W_Data_Source_Mux
+	begin : Data_Handling
 		case (w_src)
       2'd0 : w_data = alu_result;
       2'd1 : w_data = mask_result;
       2'd2 : w_data = from_dmem;
       2'd3 : w_data = from_dmem;
     endcase
+    
+    to_dmem = r0;
 	end
 	
 	GPRs gpr0 (
@@ -198,7 +198,8 @@ module ProgramCounter (
 	input 	logic				branch_en,	// Branch enable signal (branch condition met or not)
 	input 	logic				clk,				// Clock (positive edge triggered)
 	input 	logic				reset,			// Reset (asynchronous active-high)
-	output	logic [9:0] line_addr		// Line address (to IMEM)
+  input   logic       hold,       // Holds the program counter when waiting for data.
+	output	logic [9:0] line_addr 	// Line address (to IMEM)
 );
 
 	always_ff @ (posedge clk, posedge reset)
@@ -215,7 +216,7 @@ module ProgramCounter (
 			end
 			else
 			begin
-				line_addr <= line_addr + 10'd1;
+				line_addr <= line_addr + {9'd0, ~hold};
 			end
 		end
 	end
@@ -315,10 +316,10 @@ module ControlUnit (
     
     // Value Type
     value_instr = instruction[14:13];
-    imm_value   = instruction[7:0];
-    dmem_addr   = instruction[7:0];
-    jump_addr   = instruction[9:0];
-    sub_op      = instruction[9:8];
+    imm_value   = {instruction[10:9], instruction[5:0]};
+    dmem_addr   = {instruction[10:9], instruction[5:0]};
+    jump_addr   = {instruction[12:9], instruction[5:0]};
+    sub_op      = instruction[12:11];
     
     if (instruction[15])
     begin // Value Type
@@ -353,6 +354,10 @@ module ControlUnit (
           wren = '1;
         end
       endcase
+    end
+    else
+    begin // Register Type
+      wren = '1;
     end
 	end
   
