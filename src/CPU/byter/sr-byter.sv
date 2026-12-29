@@ -14,10 +14,10 @@
 //
 // Instruction Set (16-bit instruction words)
 // Register Type
-// [ Type | Instruction | Read Reg 0 | Read Reg 1 | Write Reg ]
-// [  0   |   6 bits    |  3 bits    |   3 bits   |  3 bits   ]
+// [ Type | Sub-type | Instruction | Read Reg 0 | Read Reg 1 | Write Reg ]
+// [  0   |     0    |   5 bits    |  3 bits    |   3 bits   |  3 bits   ]
 //
-// 6-bit instruction:
+// 5-bit ALU instruction:
 // 00: ADD    - W = R0 + R1
 // 01: SUB    - W = R0 - R1
 // 02: AND    - W = R0 & R1
@@ -30,7 +30,15 @@
 // 09: CLSHFT - Cyclical Left Shift
 // 10: REV    - Reverse word
 // 11: SLT    - W = R0 < R1 ? '0 : '1;  (set to zero if less than)
-// 12: SLTE   - W = R0 <= R1 ? '0 : '1; (set to zero if less than or equal to)  
+// 12: SLTE   - W = R0 <= R1 ? '0 : '1; (set to zero if less than or equal to) 
+//
+// Memory Type
+// [ Type | Sub-type | LW/SW | Offset | Read Reg 0 | Read Reg 1 | Offset ]
+// [  0   |     1    | 1 bit | 4 bits |  3 bits    |  3 bits    | 3 bits ]
+//
+// Operation 
+// 0: LWR - Load word into R0 from RAM[R1 + offset]
+// 1: SWR - Store word into RAM[R1 + offset] from R0
 //
 // Value Type
 // [ Type | Instruction |  Value | Read Reg | Value  ] // For branching
@@ -75,7 +83,7 @@ module SR_Byter (
 	
 	//Control signals
 	logic [9:0] jump_addr;
-  logic [5:0] alu_op;
+  logic [4:0] alu_op;
 	logic [2:0] r0_addr, r1_addr, w_addr;
 	logic [1:0] w_src, sub_op;
 	logic 		  branch_en, branch, wren, brc_cond_inv;
@@ -128,6 +136,8 @@ module SR_Byter (
 	
 	ControlUnit cu0 (
 		.instruction(instruction),
+		.r1(r1),
+		.hold(hold),
 		.jump_addr(jump_addr),
 		.imm_value(immed_val),
 		.dmem_addr(dmem_addr),
@@ -156,13 +166,13 @@ endmodule
 module ALU (
 	input 	logic [7:0]	r0,			// Register 0 value
 	input 	logic [7:0]	r1,			// Register 1 value
-	input	  logic [5:0]	op,		  // ALU operation
+	input	  logic [4:0]	op,		  // ALU operation
 	output 	logic [7:0]	result  // ALU result
 );
 	
 	always_comb
 	begin
-		case (op[3:0]) // Top two bits discarded
+		case (op[3:0]) // Top bit discarded
 			4'd0    : result = r0 + r1;               //ADD
 			4'd1    : result = r0 - r1;               //SUB
 			4'd2    : result = r0 & r1;               //AND
@@ -279,10 +289,12 @@ endmodule
 //Combinational decoder based control unit
 module ControlUnit (
 	input	  logic [15:0]  instruction,	// The instruction to decode
+  input   logic [7:0]   r1,           // Value of read register 1.
+  input   logic         hold,         // Hold the CPU (required to avoid writing random data)
 	output	logic [9:0]   jump_addr,	  // The address to jump/branch to
 	output	logic [7:0]   imm_value,	  // Immediate data output to W bus
 	output	logic [7:0]   dmem_addr,	  // The address to read/write at in DMEM
-  output 	logic	[5:0]   alu_op, 		  // ALU operation
+  output 	logic	[4:0]   alu_op, 		  // ALU operation
 	output	logic [2:0]   r0_addr,		  // The GPR read0 address
 	output	logic [2:0]   r1_addr,		  // The GPR read1 address
 	output	logic [2:0]   w_addr,			  // The GPR write address
@@ -295,11 +307,12 @@ module ControlUnit (
 	output 	logic		      wren			    // GPR write enable (GPRs)
 );
 
-	logic       wr_addr_sw;
+	logic       wr_addr_sw, dmem_addr_sw, sub_type, mem_op;
 	logic [1:0] value_instr;
+	logic [6:0] offset;
 
 	always_comb
-	begin
+	begin : Control_Unit_Comb_Block
 		alu_op = '0;
 		branch = '0;
 		brc_cond_inv = '0;
@@ -308,16 +321,19 @@ module ControlUnit (
 		w_src = '0;
 		wren = '0;
     wr_addr_sw = '0;
+    dmem_addr_sw = '0;
     
-    // Register Type
-    alu_op  = instruction[14:9];
-    r0_addr = instruction[8:6];
-    r1_addr = instruction[5:3];
+    // Register/Memory Type
+    sub_type  = instruction[14];
+    alu_op    = instruction[13:9];
+    r0_addr   = instruction[8:6];
+    r1_addr   = instruction[5:3];
+    mem_op    = instruction[13];
+    offset    = {instruction[12:9], instruction[2:0]};
     
     // Value Type
     value_instr = instruction[14:13];
     imm_value   = {instruction[10:9], instruction[5:0]};
-    dmem_addr   = {instruction[10:9], instruction[5:0]};
     jump_addr   = {instruction[12:9], instruction[5:0]};
     sub_op      = instruction[12:11];
     
@@ -356,14 +372,35 @@ module ControlUnit (
       endcase
     end
     else
-    begin // Register Type
-      wren = '1;
+    begin // Register/Memory Type
+      if (sub_type)
+      begin
+        w_src = 2'd2;
+        dmem_addr_sw = '1;
+        
+        case (mem_op)
+          1'b0 : begin  // Load word
+            wren = !hold;
+            dmem_read = '1;
+            wr_addr_sw = '1;
+          end
+          
+          1'b1 : begin  // Store word
+            dmem_write = '1;
+          end
+        endcase
+      end
+      else
+      begin
+        wren = '1;
+      end
     end
 	end
   
   always_comb
-  begin : Write_Address_Mux
-    w_addr = wr_addr_sw ? r0_addr : instruction[2:0];
+  begin : Address_Muxes
+    w_addr    = wr_addr_sw ? r0_addr : instruction[2:0];
+    dmem_addr = dmem_addr_sw ? r1 + offset : {instruction[10:9], instruction[5:0]};
   end
 
 endmodule
