@@ -1,6 +1,6 @@
 module SR_Byter_TB;
 
-  localparam int HALT    = 20;
+  localparam int HALT    = 26;
   localparam int TIMEOUT = 1000;
 
   logic [15:0] instruction;
@@ -46,8 +46,17 @@ module SR_Byter_TB;
     end
 
   // Assembler helpers
-  function automatic logic [15:0] R(logic [5:0] op, logic [2:0] ra, logic [2:0] rb, logic [2:0] rw);
-    return {1'b0, op, ra, rb, rw};
+  function automatic logic [15:0] R(logic [4:0] op, logic [2:0] ra, logic [2:0] rb, logic [2:0] rw);
+    return {1'b0, 1'b0, op, ra, rb, rw};
+  endfunction
+
+  // rd/rs = data register, rb = base register, address = rb + off
+  function automatic logic [15:0] LWR(logic [2:0] rd, logic [2:0] rb, logic [6:0] off);
+    return {1'b0, 1'b1, 1'b0, off[6:3], rd, rb, off[2:0]};
+  endfunction
+
+  function automatic logic [15:0] SWR(logic [2:0] rs, logic [2:0] rb, logic [6:0] off);
+    return {1'b0, 1'b1, 1'b1, off[6:3], rs, rb, off[2:0]};
   endfunction
 
   function automatic logic [15:0] BRZ(logic [2:0] r, logic [9:0] a);
@@ -70,7 +79,7 @@ module SR_Byter_TB;
     return {1'b1, 2'd3, sub, v[7:6], r, v[5:0]};
   endfunction
 
-  localparam logic [5:0] ADD = 6'd0, SUB = 6'd1;
+  localparam logic [4:0] ADD = 5'd0, SUB = 5'd1;
   localparam logic [1:0] M_AND = 2'd0, M_OR = 2'd1, M_XOR = 2'd2, M_LI = 2'd3;
 
   task automatic load_program();
@@ -96,6 +105,12 @@ module SR_Byter_TB;
     imem[17] = MASK(M_LI, 3'd4, 8'hEE);
     imem[18] = BRZ(3'd1, 10'd17);
     imem[19] = SW(3'd4, 8'h21);
+    imem[20] = SWR(3'd5, 3'd3, 7'h28);
+    imem[21] = MASK(M_LI, 3'd6, 8'hF0);
+    imem[22] = SWR(3'd7, 3'd6, 7'h7F);
+    imem[23] = LWR(3'd2, 3'd3, 7'h28);
+    imem[24] = LWR(3'd6, 3'd6, 7'h7F);
+    imem[25] = LWR(3'd4, 3'd0, 7'h10);
     imem[HALT] = BRZ(3'd0, 10'(HALT));
   endtask
 
@@ -131,16 +146,18 @@ module SR_Byter_TB;
     else
       $display("INFO CPU halted after %0d cycles", cycles);
 
-    check("r1 (LI)",           dut.gpr0.generic_regs[0], 8'd5);
-    check("r2 (LI)",           dut.gpr0.generic_regs[1], 8'd1);
-    check("r3 (ADD)",          dut.gpr0.generic_regs[2], 8'd8);
-    check("r4 (SUB, skip LI)", dut.gpr0.generic_regs[3], 8'd2);
-    check("r5 (LW+masks)",     dut.gpr0.generic_regs[4], 8'hF6);
-    check("r6 (loop counter)", dut.gpr0.generic_regs[5], 8'd0);
-    check("r7 (loop sum)",     dut.gpr0.generic_regs[6], 8'd20);
-    check("dmem[0x10] (SW)",   dmem[8'h10], 8'd8);
-    check("dmem[0x20] (SW)",   dmem[8'h20], 8'd20);
-    check("dmem[0x21] (SW)",   dmem[8'h21], 8'd2);
+    check("r1 (LI)",                  dut.gpr0.generic_regs[0], 8'd5);
+    check("r2 (LWR r3+0x28)",         dut.gpr0.generic_regs[1], 8'hF6);
+    check("r3 (ADD)",                 dut.gpr0.generic_regs[2], 8'd8);
+    check("r4 (LWR r0+0x10)",         dut.gpr0.generic_regs[3], 8'd8);
+    check("r5 (LW+masks)",            dut.gpr0.generic_regs[4], 8'hF6);
+    check("r6 (LWR r6+0x7F, wraps)",  dut.gpr0.generic_regs[5], 8'd20);
+    check("r7 (loop sum)",            dut.gpr0.generic_regs[6], 8'd20);
+    check("dmem[0x10] (SW)",          dmem[8'h10], 8'd8);
+    check("dmem[0x20] (SW)",          dmem[8'h20], 8'd20);
+    check("dmem[0x21] (SW, skip LI)", dmem[8'h21], 8'd2);
+    check("dmem[0x30] (SWR r3+0x28)", dmem[8'h30], 8'hF6);
+    check("dmem[0x6F] (SWR wraps)",   dmem[8'h6F], 8'd20);
 
     $display("RESULT SR_Byter_TB(wait=%0d) %s checks=%0d errors=%0d", wait_states, errors == 0 ? "PASS" : "FAIL", checks, errors);
     $finish;

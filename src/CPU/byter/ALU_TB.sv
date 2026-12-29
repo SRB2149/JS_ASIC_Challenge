@@ -1,7 +1,7 @@
 module ALU_TB;
 
   logic [7:0] r0, r1, result;
-  logic [5:0] op;
+  logic [4:0] op;
   int errors = 0;
   int checks = 0;
 
@@ -13,7 +13,7 @@ module ALU_TB;
   );
 
   // Reference model from the ISA header
-  function automatic logic [7:0] model(logic [7:0] a, logic [7:0] b, logic [5:0] o);
+  function automatic logic [7:0] model(logic [7:0] a, logic [7:0] b, logic [4:0] o);
     logic [7:0] rev;
     for (int i = 0; i < 8; i++) rev[i] = a[7-i];
     case (o[3:0])
@@ -34,12 +34,12 @@ module ALU_TB;
     endcase
   endfunction
 
-  // Exhaustive over op[3:0], r0, r1; op[5:4] randomised (should be ignored)
+  // Exhaustive over op[3:0], r0, r1; op[4] randomised (should be ignored)
   initial begin
     for (int o = 0; o < 16; o++)
       for (int a = 0; a < 256; a++)
         for (int b = 0; b < 256; b++) begin
-          op = {2'($urandom), 4'(o)};
+          op = {1'($urandom), 4'(o)};
           r0 = 8'(a);
           r1 = 8'(b);
           #1;
