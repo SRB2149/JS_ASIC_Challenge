@@ -22,7 +22,7 @@ module CSIC #(
 
   input  logic       sel_i,
   input  logic       wr_en_in, // 1 clock pulse
-  input  logic       rd_en_in, // 1 clock pulse, pops FIFO at addr 0
+  input  logic       rd_en_in, // 1 clock pulse
   input  logic [2:0] addr_in,
   input  logic [7:0] wdata_in,
   output logic [7:0] rdata_out
@@ -38,6 +38,69 @@ module CSIC #(
         .fifo_din(fifo_din),.fifo_dout(fifo_dout),
         .full(fifo_full),   .empty(fifo_empty)
     );  
+
+endmodule
+
+//
+// Bit Timer
+// Samuel Darrall 2026
+//
+
+/*
+Is idle until first restart.
+window_out goes high at 3/4 of a bit for Manchester signals:
+its inbetween a mid-bit edge and a boundary edge. 
+It is also high at idle so it can detect the first Manchester edge,
+although if a boundary edge, bits are wrong until data first changes.
+tick_out -> tick select AND active -> restart_in in control logic.
+Largest usable period_in is 32766 at CNT_WIDTH=15 (2^CNT_WIDTH - 2).
+*/
+
+module BIT_TIMER
+#(
+    parameter int CNT_WIDTH = 15
+)(
+    input  logic clk,
+    input  logic reset,
+    input  logic restart_in,
+    input  logic half_in,                  // first tick after half a bit
+    input  logic prescale_in,              // 1 = count every 16 clocks
+    input  logic [CNT_WIDTH-1:0] period_in,// bit period, min 2, max 32766
+    output logic tick_out,                 // 1 clock pulse at target
+    output logic window_out,               // high at 3/4 of a bit passed
+    output logic idle_out,                 // full
+    output logic [CNT_WIDTH-1:0] count_out // time since restart
+);
+
+    logic [CNT_WIDTH-1:0] count, target;
+    logic [3:0] pre;
+    logic half;
+
+    assign target     = half ? (period_in >> 1) : period_in;
+    assign idle_out   = &count;
+    assign tick_out   = (count == target) && (pre == 4'd0) && !idle_out;
+    assign window_out = (count >= period_in - (period_in >> 2));
+    assign count_out  = count;
+
+    always_ff @(posedge clk or posedge reset) begin
+        if (reset) begin
+            count <= '1;
+            pre   <= 4'd0;
+            half  <= 1'b0;
+        end else if (restart_in) begin
+            count <= prescale_in ? '0 : CNT_WIDTH'(1);
+            pre   <= prescale_in ? 4'd1 : 4'd0;
+            half  <= half_in;
+        end else if (!idle_out) begin
+            if (prescale_in) begin
+                pre <= pre + 4'd1;
+                if (pre == 4'd15) count <= count + 1'b1;
+            end else begin
+                pre   <= 4'd0;
+                count <= count + 1'b1;
+            end
+        end
+    end
 
 endmodule
 
