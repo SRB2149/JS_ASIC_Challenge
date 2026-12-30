@@ -24,6 +24,7 @@ module SR_Byter_Fib_TB;
   SR_Byter dut (
     .instruction(instruction),
     .line_addr(line_addr),
+    .branched(),
     .from_dmem(from_dmem),
     .dmem_addr(dmem_addr),
     .to_dmem(to_dmem),
