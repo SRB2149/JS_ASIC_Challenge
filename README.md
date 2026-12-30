@@ -1,5 +1,15 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
+## How to run the cpu tests
+
+I prefer cmake so the project is wrapped in the CMakeLists.txt that is in the highest dir, you use this to build and run the project through
+
+```
+cmake -B build
+cmake --build build
+cmake --build build --target sim
+```
+
 # Tiny Tapeout Verilog Project Template
 
 - [Read the documentation for project](docs/info.md)
