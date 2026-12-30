@@ -94,7 +94,7 @@ public:
                OPCODE_FIELD.encode(opcode()) |
                VALUE_HI_FIELD.encode(value >> 6) |
                REG_FIELD.encode(reg)         |
-               VALUE_LO_FIELD.encode(value);
+               VALUE_LO_FIELD.encode(value & 0x3f);
     }
 };
 
@@ -121,7 +121,7 @@ public:
                SUBOP_FIELD.encode(subop)      |
                VALUE_HI_FIELD.encode(value >> 6) |
                REG_FIELD.encode(reg)          |
-               VALUE_LO_FIELD.encode(value);
+               VALUE_LO_FIELD.encode(value & 0x3f);
     }
 };
 
