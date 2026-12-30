@@ -1,5 +1,6 @@
 #include "isa.hpp"
 
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -25,31 +26,45 @@ static bool take_label(std::string& line, std::string& label)
     return true;
 }
 
-int main() {
-    std::vector<std::string> lines;
+int main() 
+{
+    std::vector<std::string> instructions;
     std::string line;
-    while (std::getline(std::cin, line)) lines.push_back(strip_comments(line));
 
     Ctx ctx;
-    for (size_t i = 0; i < lines.size(); ++i) {
-        ctx.line = static_cast<int>(i + 1);
-        std::string rest = lines[i], label;
-        if (take_label(rest, label)) ctx.parse_label(label);
+    while (std::getline(std::cin, line)) {
+        line = strip_comments(line);
+        std::string rest = line, label;
+        take_label(rest, label);
+        if (!label.empty()) {
+            ctx.line = static_cast<int>(instructions.size());
+            ctx.parse_label(label);
+        }
+        std::istringstream in(rest);
+        std::string opcode;
+        if (in >> opcode) instructions.push_back(rest);
     }
 
     std::string output;
-    for (size_t i = 0; i < lines.size(); ++i) {
+    for (size_t i = 0; i < instructions.size(); ++i) 
+    {
         ctx.line = static_cast<int>(i + 1);
-        std::string rest = lines[i], label;
-        take_label(rest, label);
-        std::istringstream in(rest);
+
+        std::istringstream in(instructions[i]);
         std::string opcode;
-        if (!(in >> opcode)) continue;
-        try {
+
+        if (!(in >> opcode)) 
+            continue;
+        try 
+        {
             auto inst = make_inst(opcode);
-            inst->parse(rest, ctx);
-            output += std::format("{:04x}\n", inst->assemble() & 0xffff);
-        } catch (const std::exception& e) {
+            inst->parse(instructions[i], ctx);
+            std::ostringstream word;
+            word << std::hex << std::setw(4) << std::setfill('0')
+                 << (inst->assemble() & 0xffff) << "\n";
+            output += word.str();
+        } catch (const std::exception& e) 
+        {
             std::cerr << "line " << i + 1 << ": " << e.what() << "\n";
         }
     }

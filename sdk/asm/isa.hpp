@@ -1,8 +1,8 @@
 #pragma once
 
-#include <format>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -19,9 +19,10 @@ struct BitField {
     int encode(int value) const {
         int max = max_value();
         if (value < 0 || value > max) {
-            throw std::invalid_argument(
-                std::format("Invalid {}: {:#x} (must be 0..{:#x})", name, value, max)
-            );
+            std::ostringstream msg;
+            msg << "Invalid " << name << ": 0x" << std::hex << value
+                << " (must be 0..0x" << max << ")";
+            throw std::invalid_argument(msg.str());
         }
         return (value & max) << shift;
     }
@@ -51,7 +52,7 @@ public:
 class RegInst : public Inst {
 protected:
     static constexpr BitField TYPE_FIELD      {"type",            1, 15};
-    static constexpr BitField OPCODE_FIELD    {"opcode",          6,  9};
+    static constexpr BitField OPCODE_FIELD    {"opcode",          5,  9};
     static constexpr BitField REG_ZERO_FIELD  {"zeroth read reg", 3,  6};
     static constexpr BitField REG_ONE_FIELD   {"first read reg",  3,  3};
     static constexpr BitField REG_WRITE_FIELD {"write reg",       3,  0};
@@ -77,8 +78,9 @@ class BranchInst : public Inst {
 protected:
     static constexpr BitField TYPE_FIELD      {"type",            1, 15};
     static constexpr BitField OPCODE_FIELD    {"opcode",          2, 13};
-    static constexpr BitField REG_FIELD       {"read reg",        3, 10};
-    static constexpr BitField VALUE_FIELD     {"value",          10,  0};
+    static constexpr BitField VALUE_HI_FIELD  {"value high",      4,  9};
+    static constexpr BitField REG_FIELD       {"read reg",        3,  6};
+    static constexpr BitField VALUE_LO_FIELD  {"value low",       6,  0};
 
 public:
     int reg = 0;   // Read register
@@ -90,20 +92,20 @@ public:
     int assemble() const override final {
         return TYPE_FIELD.encode(1)          |
                OPCODE_FIELD.encode(opcode()) |
+               VALUE_HI_FIELD.encode(value >> 6) |
                REG_FIELD.encode(reg)         |
-               VALUE_FIELD.encode(value);
+               VALUE_LO_FIELD.encode(value);
     }
 };
 
-// Value type with a two-bit sub-operation and an eight-bit value,
-// used by LW/SW and MASK instructions.
 class SubOpInst : public Inst {
 protected:
     static constexpr BitField TYPE_FIELD   {"type",      1, 15};
     static constexpr BitField OPCODE_FIELD {"opcode",    2, 13};
-    static constexpr BitField REG_FIELD    {"reg",       3, 10};
-    static constexpr BitField SUBOP_FIELD  {"sub-op",    2,  8};
-    static constexpr BitField VALUE_FIELD  {"value",     8,  0};
+    static constexpr BitField SUBOP_FIELD  {"sub-op",    2, 11};
+    static constexpr BitField VALUE_HI_FIELD {"value high", 2, 9};
+    static constexpr BitField REG_FIELD    {"reg",       3,  6};
+    static constexpr BitField VALUE_LO_FIELD {"value low", 6, 0};
 
 public:
     int reg = 0;   // Read/write register
@@ -116,9 +118,10 @@ public:
     int assemble() const override final {
         return TYPE_FIELD.encode(1)           |
                OPCODE_FIELD.encode(opcode())  |
-               REG_FIELD.encode(reg)          |
                SUBOP_FIELD.encode(subop)      |
-               VALUE_FIELD.encode(value);
+               VALUE_HI_FIELD.encode(value >> 6) |
+               REG_FIELD.encode(reg)          |
+               VALUE_LO_FIELD.encode(value);
     }
 };
 
@@ -135,7 +138,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "ADD"; }
-    int opcode() const override { return 0x01; }
+    int opcode() const override { return 0x00; }
 };
 
 class Sub : public RegInst {
@@ -143,7 +146,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "SUB"; }
-    int opcode() const override { return 0x02; }
+    int opcode() const override { return 0x01; }
 };
 
 class And : public RegInst {
@@ -151,7 +154,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "AND"; }
-    int opcode() const override { return 0x03; }
+    int opcode() const override { return 0x02; }
 };
 
 class Or : public RegInst {
@@ -159,7 +162,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "OR"; }
-    int opcode() const override { return 0x04; }
+    int opcode() const override { return 0x03; }
 };
 
 class Xor : public RegInst {
@@ -167,7 +170,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "XOR"; }
-    int opcode() const override { return 0x05; }
+    int opcode() const override { return 0x04; }
 };
 
 class Not : public RegInst {
@@ -176,7 +179,7 @@ public:
     Not(int out, int lhs) : RegInst(out, lhs, 0) {}
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "NOT"; }
-    int opcode() const override { return 0x06; }
+    int opcode() const override { return 0x05; }
 };
 
 class Lshft : public RegInst {
@@ -184,7 +187,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "LSHFT"; }
-    int opcode() const override { return 0x07; }
+    int opcode() const override { return 0x06; }
 };
 
 class Rshft : public RegInst {
@@ -192,7 +195,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "RSHFT"; }
-    int opcode() const override { return 0x08; }
+    int opcode() const override { return 0x07; }
 };
 
 class Arshft : public RegInst {
@@ -200,7 +203,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "ARSHFT"; }
-    int opcode() const override { return 0x09; }
+    int opcode() const override { return 0x08; }
 };
 
 class Clshft : public RegInst {
@@ -208,7 +211,7 @@ public:
     using RegInst::RegInst;
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "CLSHFT"; }
-    int opcode() const override { return 0x0A; }
+    int opcode() const override { return 0x09; }
 };
 
 class Rev : public RegInst {
@@ -217,7 +220,23 @@ public:
     Rev(int out, int lhs) : RegInst(out, lhs, 0) {}
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "REV"; }
+    int opcode() const override { return 0x0A; }
+};
+
+class Slt : public RegInst {
+public:
+    using RegInst::RegInst;
+    void parse(const std::string& line, Ctx& ctx) override;
+    std::string name() const override { return "SLT"; }
     int opcode() const override { return 0x0B; }
+};
+
+class Slte : public RegInst {
+public:
+    using RegInst::RegInst;
+    void parse(const std::string& line, Ctx& ctx) override;
+    std::string name() const override { return "SLTE"; }
+    int opcode() const override { return 0x0C; }
 };
 
 class Brz : public BranchInst {
@@ -292,6 +311,7 @@ public:
 
 class Li : public Mask {
 public:
+    Li() = default;
     Li(int reg, int value) : Mask(reg, LI, value) {}
     void parse(const std::string& line, Ctx& ctx) override;
     std::string name() const override { return "LI"; }

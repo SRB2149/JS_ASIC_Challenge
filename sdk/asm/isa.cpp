@@ -68,25 +68,62 @@ void parse_reg_value(const std::string& line, Ctx& ctx, int& reg, int& value) {
 
 } // namespace
 
-void Nop::parse(const std::string& line, Ctx&) {
-    args(line, 0);
-}
+void Nop::parse(const std::string& line, Ctx&) 
+    { args(line, 0); }
 
-void Add::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Sub::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void And::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Or::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Xor::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Not::parse(const std::string& line, Ctx&) { parse_reg2(line, out, lhs); }
-void Lshft::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Rshft::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Arshft::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Clshft::parse(const std::string& line, Ctx&) { parse_reg3(line, out, lhs, rhs); }
-void Rev::parse(const std::string& line, Ctx&) { parse_reg2(line, out, lhs); }
-void Brz::parse(const std::string& line, Ctx& ctx) { parse_reg_value(line, ctx, reg, value); }
-void Bnz::parse(const std::string& line, Ctx& ctx) { parse_reg_value(line, ctx, reg, value); }
-void Lw::parse(const std::string& line, Ctx& ctx) { parse_reg_value(line, ctx, reg, value); }
-void Sw::parse(const std::string& line, Ctx& ctx) { parse_reg_value(line, ctx, reg, value); }
+void Add::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Sub::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void And::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Or::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Xor::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Not::parse(const std::string& line, Ctx&) 
+    { parse_reg2(line, out, lhs); }
+
+void Lshft::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Rshft::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Arshft::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Clshft::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Rev::parse(const std::string& line, Ctx&) 
+    { parse_reg2(line, out, lhs); }
+
+void Slt::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Slte::parse(const std::string& line, Ctx&) 
+    { parse_reg3(line, out, lhs, rhs); }
+
+void Brz::parse(const std::string& line, Ctx& ctx) 
+    { parse_reg_value(line, ctx, reg, value); }
+
+void Bnz::parse(const std::string& line, Ctx& ctx) 
+    { parse_reg_value(line, ctx, reg, value); }
+
+void Lw::parse(const std::string& line, Ctx& ctx) {
+    parse_reg_value(line, ctx, reg, value);
+    subop = SUBOP;
+}
+void Sw::parse(const std::string& line, Ctx& ctx) {
+    parse_reg_value(line, ctx, reg, value);
+    subop = SUBOP;
+}
 
 void Mask::parse(const std::string& line, Ctx&) {
     auto a = args(line, 3);
@@ -122,9 +159,9 @@ void MaskXor::parse(const std::string& line, Ctx&) {
 }
 
 void Li::parse(const std::string& line, Ctx&) {
-    auto a = args(line, 3);
+    auto a = args(line, 2);
     reg = parse_value(a[0]);
-    value = parse_value(a[2]);
+    value = parse_value(a[1]);
     subop = LI;
 }
 
@@ -143,11 +180,14 @@ std::unique_ptr<Inst> make_inst(const std::string& opcode) {
         {"ARSHFT", [] { return std::unique_ptr<Inst>(std::make_unique<Arshft>()); }},
         {"CLSHFT", [] { return std::unique_ptr<Inst>(std::make_unique<Clshft>()); }},
         {"REV", [] { return std::unique_ptr<Inst>(std::make_unique<Rev>()); }},
+        {"SLT", [] { return std::unique_ptr<Inst>(std::make_unique<Slt>()); }},
+        {"SLTE", [] { return std::unique_ptr<Inst>(std::make_unique<Slte>()); }},
         {"BRZ", [] { return std::unique_ptr<Inst>(std::make_unique<Brz>()); }},
         {"BNZ", [] { return std::unique_ptr<Inst>(std::make_unique<Bnz>()); }},
         {"LW", [] { return std::unique_ptr<Inst>(std::make_unique<Lw>()); }},
         {"SW", [] { return std::unique_ptr<Inst>(std::make_unique<Sw>()); }},
         {"MASK", [] { return std::unique_ptr<Inst>(std::make_unique<Mask>()); }},
+        {"LI", [] { return std::unique_ptr<Inst>(std::make_unique<Li>()); }},
     };
     auto it = factories.find(upper(opcode));
     if (it == factories.end()) throw std::invalid_argument("unknown instruction: " + opcode);
