@@ -1,0 +1,21 @@
+# logic.s - and/or/xor/not results
+#
+# Results:
+#   dmem[0x00] = 0x03
+#   dmem[0x01] = 0x3f
+#   dmem[0x02] = 0x3c
+#   dmem[0x03] = 0xf0
+
+li r1 0x0f
+li r2 0x33
+and r3 r1 r2
+or r4 r1 r2
+xor r5 r1 r2
+not r6 r1
+sw r3 0x00
+sw r4 0x01
+sw r5 0x02
+sw r6 0x03
+
+loop:
+brz r0 loop
