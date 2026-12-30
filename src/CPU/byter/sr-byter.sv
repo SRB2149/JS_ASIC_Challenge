@@ -64,6 +64,7 @@ module SR_Byter (
   // IMEM Interface
 	input	  logic [15:0]	instruction,	// Instruction from IMEM
   output	logic [9:0]   line_addr,		// Instruction line address
+  output  logic         branched,     // Flag indicating a branch has occured
   
   // DMEM Interface
   input	  logic [7:0] from_dmem,  // Data from DMEM
@@ -109,6 +110,18 @@ module SR_Byter (
     
     to_dmem = r0;
 	end
+  
+  always_ff @ (posedge clk, posedge reset)
+  begin
+    if (reset)
+    begin
+      branched <= '0;
+    end
+    else
+    begin
+      branched <= branch && branch_en;
+    end
+  end
 	
 	GPRs gpr0 (
 		.w_data(w_data),
