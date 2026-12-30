@@ -116,44 +116,47 @@ endmodule
 // Samuel Darrall 2026
 // FIFO Module
 //
-
 module FIFO 
 #(
-    parameter int FIFO_WIDTH = 40
+    parameter int FIFO_WIDTH = 40,
+    parameter int FIFO_DEPTH = 2 // power of 2, min 2
 )(
-    input logic  clk,
-    input logic  reset,
-    input logic  we, re,
-    input logic  [FIFO_WIDTH-1:0] fifo_din,
+    input  logic clk,
+    input  logic reset,
+    input  logic we, re,
+    input  logic [FIFO_WIDTH-1:0] fifo_din,
     output logic [FIFO_WIDTH-1:0] fifo_dout,
     output logic full, empty
 );
-    
-    logic [1:0] w_pointer, r_pointer;
-    logic [FIFO_WIDTH-1:0] fifo_data [2];
+
+    localparam int ADDR_WIDTH = $clog2(FIFO_DEPTH);
+
+    logic [ADDR_W:0] w_pointer, r_pointer;
+    logic [FIFO_WIDTH-1:0] fifo_data [FIFO_DEPTH];
+    logic bypass, do_write, do_read;
+
     assign empty = (w_pointer == r_pointer);
-    assign full = (w_pointer == {~r_pointer[1],r_pointer[0]});
-    
+    assign full  = (w_pointer == {~r_pointer[ADDR_W], r_pointer[ADDR_W-1:0]});
+
+    assign bypass   = we && re && empty;
+    assign do_write = we && !bypass && (!full || re);
+    assign do_read  = re && !empty;
+
     always_ff @(posedge clk or posedge reset) begin
-        if(reset) begin
+        if (reset) begin
             w_pointer <= '0;
             r_pointer <= '0;
         end else begin
-            if(we && re && empty) begin
-                fifo_dout <= fifo_din;
-            end else if (we && re && ~empty) begin
-                fifo_dout <= fifo_data[r_pointer[0]];
-                fifo_data[w_pointer[0]] <= fifo_din;
-                r_pointer <= r_pointer + 1'b1;
-                w_pointer <= w_pointer + 1'b1;
-            end else if (we && ~full) begin
-                fifo_data[w_pointer[0]] <= fifo_din;
-                w_pointer <= w_pointer + 1'b1;
-            end else if (re && ~empty) begin
-                fifo_dout <= fifo_data[r_pointer[0]];
-                r_pointer <= r_pointer + 1'b1;
-            end
+            if (do_write) w_pointer <= w_pointer + 1'b1;
+            if (do_read)  r_pointer <= r_pointer + 1'b1;
         end
+    end
+
+    always_ff @(posedge clk) begin
+        if (do_write) fifo_data[w_pointer[ADDR_W-1:0]] <= fifo_din;
+
+        if (bypass)       fifo_dout <= fifo_din;
+        else if (do_read) fifo_dout <= fifo_data[r_pointer[ADDR_W-1:0]];
     end
 
 endmodule
