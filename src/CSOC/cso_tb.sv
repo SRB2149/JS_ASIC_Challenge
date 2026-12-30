@@ -1,8 +1,8 @@
 `timescale 1ns/1ps
 
-// Self-checking testbench for CSOC (cso.sv)
+// Self-checking testbench for CSOC (csoc.sv)
 //
-//   iverilog -g2012 -o cso_tb.vvp cso.sv cso_tb.sv && vvp cso_tb.vvp
+//   iverilog -g2012 -o cso_tb.vvp csoc.sv cso_tb.sv && vvp cso_tb.vvp
 //   gtkwave cso_tb.vcd
 //
 // Expected behaviour:

@@ -131,12 +131,12 @@ module FIFO
 
     localparam int ADDR_WIDTH = $clog2(FIFO_DEPTH);
 
-    logic [ADDR_W:0] w_pointer, r_pointer;
+    logic [ADDR_WIDTH:0] w_pointer, r_pointer;
     logic [FIFO_WIDTH-1:0] fifo_data [FIFO_DEPTH];
     logic bypass, do_write, do_read;
 
     assign empty = (w_pointer == r_pointer);
-    assign full  = (w_pointer == {~r_pointer[ADDR_W], r_pointer[ADDR_W-1:0]});
+    assign full  = (w_pointer == {~r_pointer[ADDR_WIDTH], r_pointer[ADDR_WIDTH-1:0]});
 
     assign bypass   = we && re && empty;
     assign do_write = we && !bypass && (!full || re);
@@ -153,10 +153,10 @@ module FIFO
     end
 
     always_ff @(posedge clk) begin
-        if (do_write) fifo_data[w_pointer[ADDR_W-1:0]] <= fifo_din;
+        if (do_write) fifo_data[w_pointer[ADDR_WIDTH-1:0]] <= fifo_din;
 
         if (bypass)       fifo_dout <= fifo_din;
-        else if (do_read) fifo_dout <= fifo_data[r_pointer[ADDR_W-1:0]];
+        else if (do_read) fifo_dout <= fifo_data[r_pointer[ADDR_WIDTH-1:0]];
     end
 
 endmodule

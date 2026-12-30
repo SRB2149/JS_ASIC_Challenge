@@ -1,8 +1,8 @@
 `timescale 1ns/1ps
 
-// Self-checking testbench for fifo.sv
+// Self-checking testbench for the FIFO module (in csoc.sv)
 //
-//   iverilog -g2012 -o fifo_tb.vvp fifo.sv fifo_tb.sv && vvp fifo_tb.vvp
+//   iverilog -g2012 -o fifo_tb.vvp csoc.sv fifo_tb.sv && vvp fifo_tb.vvp
 //   gtkwave fifo_tb.vcd
 //
 // Inputs are driven on negedge clk; the DUT samples them on posedge, and the
@@ -12,7 +12,7 @@
 module fifo_tb;
 
     localparam int WIDTH       = 40;
-    localparam int DEPTH       = 2;     // must match the storage depth in fifo.sv
+    localparam int DEPTH       = 2;     // passed to the DUT; power of 2, min 2
     localparam int RAND_CYCLES = 2000;
     localparam int MAX_PRINT   = 5;     // mismatches printed per test
 
@@ -24,7 +24,7 @@ module fifo_tb;
     logic             full;
     logic             empty;
 
-    fifo #(.FIFO_WIDTH(WIDTH)) dut (
+    FIFO #(.FIFO_WIDTH(WIDTH), .FIFO_DEPTH(DEPTH)) dut (
         .clk       (clk),
         .reset     (reset),
         .we        (we),
@@ -201,7 +201,7 @@ module fifo_tb;
         end
         end_test();
 
-        // The next three assume illegal accesses are ignored. If fifo.sv is
+        // The next three assume illegal accesses are ignored. If the FIFO is
         // meant to leave that to the surrounding logic, remove them.
         begin_test("overflow: write while full ignored");
         repeat (DEPTH) write(rand_data());
