@@ -127,7 +127,7 @@ module Input_Frontend (
     input  logic reset,
     input  logic pin_in,              // raw pin
     input  logic invert_in,
-    input  logic [2:0] filter_len_in, // samples needed to accept (0 = no filter)
+    input  logic [2:0] filter_len_in, // samples needed to accept - 1 (0 = no filter)
     output logic level_out,           // clean level
     output logic rise_out,            // 1 clock pulse
     output logic fall_out
@@ -147,15 +147,15 @@ module Input_Frontend (
     always_ff @(posedge clk or posedge reset) begin
         if (reset) begin
             {sync, unsafe} <= '0;
-            diff_count <= 3'd0;
-            filtered <= 1'b0;
-            prev <= 1'b0;
+            diff_count     <= 3'd0;
+            filtered       <= 1'b0;
+            prev           <= 1'b0;
         end else begin
             {sync, unsafe} <= {unsafe, pin_in};
             if (sync == filtered) begin
                 diff_count <= 3'd0;
             end else if (diff_count >= filter_len_in) begin
-                filtered <= sync;
+                filtered   <= sync;
                 diff_count <= 3'd0;
             end else begin
                 diff_count <= diff_count + 3'd1;
