@@ -28,6 +28,12 @@ module CSIC #(
   output logic [7:0] rdata_out
 );
 
+    logic  tick, tick_local;
+    logic  chain_tick; // chain_tick chooses between an input tick from another 
+                       // CSIC or the locally created tick
+    assign tick     = chain_tick ? tick_in : tick_local;
+    assign tick_out = tick; 
+
     logic [7:0] fifo_din, fifo_dout;
     logic fifo_full,      fifo_empty;
     logic fifo_we,        fifo_re;
@@ -40,6 +46,7 @@ module CSIC #(
     );  
 
 endmodule
+
 
 //
 // Bit Timer
@@ -56,7 +63,7 @@ tick_out -> tick select AND active -> restart_in in control logic.
 Largest usable period_in is 32766 at CNT_WIDTH=15 (2^CNT_WIDTH - 2).
 */
 
-module BIT_TIMER
+module Bit_Timer
 #(
     parameter int CNT_WIDTH = 15
 )(
@@ -112,28 +119,27 @@ endmodule
 
 /*
 2FF, filtering and edge detect. 
-Filter: only accepts a change if seen the same value 3 clocks in a row.
+Filter: only accepts a change if seen the same value up to 8 clocks in a row.
 Edge detect compares the two most recent as you'd expect.
 */
-
-module INPUT_FRONTEND (
+module Input_Frontend (
     input  logic clk,
     input  logic reset,
-    input  logic pin_in,       // raw pin
+    input  logic pin_in,              // raw pin
     input  logic invert_in,
-    input  logic filter_en_in,
-    output logic level_out,    // clean level
-    output logic rise_out,     // 1 clock pulse
+    input  logic [2:0] filter_len_in, // samples needed to accept (0 = no filter)
+    output logic level_out,           // clean level
+    output logic rise_out,            // 1 clock pulse
     output logic fall_out
 );
 
     logic unsafe, sync;
-    logic [1:0] hist;
+    logic [2:0] diff_count; 
     logic filtered, raw, prev;
     // raw is if invert is changed and the input frontend is not being ignored at that time
     // this can probably be removed later but doesn't really matter
 
-    assign raw       = filter_en_in ? filtered : sync;
+    assign raw       = (filter_len_in == 3'd0) ? sync : filtered;
     assign level_out = raw ^ invert_in;
     assign rise_out  = (raw ^ prev) &  level_out;
     assign fall_out  = (raw ^ prev) & ~level_out;
@@ -141,20 +147,24 @@ module INPUT_FRONTEND (
     always_ff @(posedge clk or posedge reset) begin
         if (reset) begin
             {sync, unsafe} <= '0;
-            hist <= '0;
+            diff_count <= 3'd0;
             filtered <= 1'b0;
             prev <= 1'b0;
         end else begin
             {sync, unsafe} <= {unsafe, pin_in};
-            hist <= {hist[0], sync};
-            if      (&{hist, sync})  filtered <= 1'b1;
-            else if (~|{hist, sync}) filtered <= 1'b0;
+            if (sync == filtered) begin
+                diff_count <= 3'd0;
+            end else if (diff_count >= filter_len_in) begin
+                filtered <= sync;
+                diff_count <= 3'd0;
+            end else begin
+                diff_count <= diff_count + 3'd1;
+            end
             prev <= raw;
         end
     end
 
 endmodule
-
 
 //
 // Samuel Darrall 2026
