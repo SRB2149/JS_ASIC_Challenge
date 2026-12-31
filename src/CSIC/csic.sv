@@ -1,7 +1,11 @@
 
 //
-// Samuel Darrall 2026
+// Copyright (c) Samuel Darrall 2026
+// Email: contact@samueldarrall.co.uk
+//
 // Continuous Synchronous Input Controller
+// A general purpose serial input controller which 
+// supports both synchronous and asynchronous protocols.
 //
 
 module CSIC #(
@@ -20,7 +24,7 @@ module CSIC #(
   output logic       frame_out,
   output logic       level_out,
 
-  input  logic       sel_i,
+  input  logic       sel_in,
   input  logic       wr_en_in, // 1 clock pulse
   input  logic       rd_en_in, // 1 clock pulse
   input  logic [2:0] addr_in,
@@ -47,10 +51,101 @@ module CSIC #(
 
 endmodule
 
+//
+// CSIC Control Module
+//
+
+/*
+For mode_in:
+00 clocked, so another pin tells it when to sample
+01 timed, so the tick comes from the timer
+10 recovered, it ticks from a rising/falling edge
+11 measure, it measures how long a signal stays high/low
+I'll make modes 00 and 01 first. 
+*/
+
+module CSIC_Control (
+    input logic clk,
+    input logic reset,
+    
+    // Configuration
+    input logic enable_in, // 0 holds everything idle
+    input logic rx_en_in, // 1 = words sent to FIFO
+    input logic [1:0] mode_in, //00 clocked, 01 timed, 10 recovered, 11 measure
+    input logic [1:0] edge_in, // 00 rise, 01 fall, 10 both
+    input logic chain_tick_in, // 1 = use previous CSIC's tick
+    input logic chain_frame_in, // 1 = use previous CSIC's frame
+    input logic msb_first_in, // 0 = lsb first, 1 = msb first
+    input logic [2:0] word_len_in, // bits per word - 1
+    
+    // From input frontend
+    input logic pin_level_in,
+    input logic rise_in,
+    input logic fall_in,
+
+    // From bit timer
+    input logic timer_tick_in,
+    output logic timer_restart_out,
+    output logic timer_half_out,
+    
+    // Chain
+    input logic tick_in, // from prev
+    input logic frame_in,
+    output logic tick_out, // to next
+    output logic frame_out,
+    
+    // FIFO stuff
+    input logic fifo_full_in,
+    output logic fifo_we_out,
+    output logic [8:0] fifo_data_out, // [8] first word of frame flag, [7:0] data
+                                      // might change later depending on what Stanley wants
+                                      
+    // Event pulses
+    output logic frame_start_out,
+    output logic overflow_out
+);
+    
+    localparam logic [1:0] CLOCKED = 2'b00;
+    localparam logic [1:0] TIMED = 2'b01;
+    localparam logic [1:0] RECOVERED = 2'b10;
+    localparam logic [1:0] MEASURE = 2'b11;
+
+    // Tick selection logic
+    
+    logic edge_sel, tick_local, tick;
+    
+    always_comb begin
+        case (edge_in)
+            2'b00: edge_sel = rise_in;
+            2'b01: edge_sel = fall_in;
+            2'b10: edge_sel = rise_in | fall_in;
+            default: edge_sel = 1'b0;
+        endcase
+        
+        case(mode_in)
+            CLOCKED: tick_local = edge_sel;
+            TIMED: tick_local = timer_tick_in;
+            default: tick_local = 1'b0;
+        endcase
+    end
+    
+    assign tick = enable_in && (chain_tick_in ? tick_in : tick_local);
+    assign tick_out = tick;
+    
+    // Frame logic
+    
+    logic frame_sel, frame, frame_prev, frame_rise, wait_idle;
+    
+    always_comb begin
+        if(chain_frame_in) frame_sel = frame_in;
+        else if(mode_in == TIMED) frame_sel = ();
+        else frame_sel = pin_level_in;
+    end
+
+endmodule
 
 //
 // Bit Timer
-// Samuel Darrall 2026
 //
 
 /*
@@ -114,7 +209,6 @@ endmodule
 
 //
 // Input Pin Frontend
-// Samuel Darrall 2026
 //
 
 /*
