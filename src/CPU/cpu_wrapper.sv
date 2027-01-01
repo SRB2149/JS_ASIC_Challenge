@@ -25,24 +25,26 @@ module Wrapped_SR_Byter (
   output	logic [7:0] to_dmem,	  // Data to dmem
   output  logic       dmem_read,  // Flag indicating data read from address
   output  logic       dmem_write, // Flag indicating data written to address
-  input   logic       hold,       // Flag from DMEM requiring CPU to wait
+  input   logic       hold,       // Flag from DMEM/IMEM requiring CPU to wait
   
   // System Interface
-	input 	logic 			  clk,  // Clock (positive edge triggered)
-	input 	logic 			  reset // Reset (asynchronous active-high)
+	input 	logic clk,    // Clock (positive edge triggered)
+	input 	logic reset,  // Reset (asynchronous active-high)
+  input   logic cpu_en  // CPU enable flag
 );
 
   logic [15:0]  instruction, instruction_buf;
   logic [11:0]  prog_counter;
   logic [9:0]   line_addr;
-  logic [8:0]   imem_prog_addr;
+  logic [8:0]   imem_prog_addr, imem_stripe_addr;
   logic [3:0]   prog_nibble [8];
-  logic         cpu_reset, prog_complete, cpu_branched;
+  logic         cpu_reset, prog_complete, cpu_branched, cpu_didnt_branch;
 
   SR_Byter cpu0 (
     .instruction(instruction),
     .line_addr(line_addr),
     .branched(cpu_branched),
+    .brc_not_taken(cpu_didnt_branch),
     .from_dmem(from_dmem),
     .dmem_addr(dmem_addr),
     .to_dmem(to_dmem),
@@ -55,7 +57,7 @@ module Wrapped_SR_Byter (
   
   always_comb
   begin
-    cpu_reset = reset || prog_hold_rst;
+    cpu_reset = reset || prog_hold_rst || !cpu_en;
     
     imem_prog_data = {prog_nibble[7], 
                       prog_nibble[6], 
@@ -66,10 +68,11 @@ module Wrapped_SR_Byter (
                       prog_nibble[1], 
                       prog_nibble[0]};
                       
-    imem_addr = prog_en ? imem_prog_addr : line_addr[9:1];
+    imem_addr = prog_en ? imem_prog_addr : imem_stripe_addr;
     imem_read = !prog_en;
   end
   
+  // Programming Controller
   always_ff @ (posedge clk, posedge reset)
   begin
     
@@ -114,17 +117,6 @@ module Wrapped_SR_Byter (
   // Reset-less registers
   always_ff @ (posedge clk)
   begin
-    if (line_addr[0])
-    begin
-      instruction <= cpu_branched ? imem_word[31:16] : instruction_buf;
-    end
-    else
-    begin
-      instruction <= imem_word[15:0];
-    end
-
-    instruction_buf <= imem_word[31:16];
-  
     if (prog_en)
     begin
       prog_nibble[prog_counter[2:0]] <= prog_data;
