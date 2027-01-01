@@ -62,9 +62,11 @@
 
 module SR_Byter (
   // IMEM Interface
-	input	  logic [15:0]	instruction,	// Instruction from IMEM
-  output	logic [9:0]   line_addr,		// Instruction line address
-  output  logic         branched,     // Flag indicating a branch has occured
+	input	  logic [15:0]	instruction,	  // Instruction from IMEM
+  output	logic [9:0]   line_addr,		  // Instruction line address
+  output  logic         branched,       // Flag indicating a branch has occurred
+  output  logic         brc_not_taken,  // Flag indicating a branch has occurred
+  output  logic [9:0]   branch_addr,    // Branch address for selecting correct pathway  
   
   // DMEM Interface
   input	  logic [7:0] from_dmem,  // Data from DMEM
@@ -72,7 +74,7 @@ module SR_Byter (
   output	logic [7:0] to_dmem,	  // Data to dmem
   output  logic       dmem_read,  // Flag indicating data read from address
   output  logic       dmem_write, // Flag indicating data written to address
-  input   logic       hold,       // Flag from DMEM requiring CPU to wait
+  input   logic       hold,       // Flag from DMEM/IMEM requiring CPU to wait
   
   // System Interface
 	input 	logic 			  clk,  // Clock (positive edge triggered)
@@ -109,19 +111,10 @@ module SR_Byter (
     endcase
     
     to_dmem = r0;
+    branched = branch && branch_en;
+    brc_not_taken = branch && !branch_en;
+    branch_addr = jump_addr;
 	end
-  
-  always_ff @ (posedge clk, posedge reset)
-  begin
-    if (reset)
-    begin
-      branched <= '0;
-    end
-    else
-    begin
-      branched <= branch && branch_en;
-    end
-  end
 	
 	GPRs gpr0 (
 		.w_data(w_data),
