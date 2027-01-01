@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 
-// Self-checking testbench for the BIT_TIMER module (in csic.sv)
+// Self-checking testbench for the Bit_Timer module (in csic.sv)
 //
 //   iverilog -g2012 -s bit_timer_tb -o bit_timer_tb.vvp csic.sv bit_timer_tb.sv && vvp bit_timer_tb.vvp
 //   gtkwave bit_timer_tb.vcd
@@ -44,7 +44,7 @@ module bit_timer_tb;
     logic tick, window, idle;
     logic [CNT_WIDTH-1:0] count;
 
-    BIT_TIMER #(.CNT_WIDTH(CNT_WIDTH)) dut (
+    Bit_Timer #(.CNT_WIDTH(CNT_WIDTH)) dut (
         .clk         (clk),
         .reset       (reset),
         .restart_in  (restart),
